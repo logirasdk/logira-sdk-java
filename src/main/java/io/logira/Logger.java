@@ -142,6 +142,9 @@ public final class LogiraLogger implements Closeable {
             } catch (PermanentApiException e) {
                 LOG.log(Level.SEVERE, "[logira-sdk] batch permanently rejected — discarding: " + e.getMessage());
             } catch (Exception e) {
+                // Restore the interrupt flag if sendBatch() was interrupted so callers on the
+                // current thread (e.g. flush()) can observe it; the entry is still requeued.
+                if (e instanceof InterruptedException) Thread.currentThread().interrupt();
                 LOG.log(Level.WARNING, "[logira-sdk] flush failed — will retry: " + e.getMessage(), e);
                 lock.lock();
                 try {
@@ -227,11 +230,13 @@ public final class LogiraLogger implements Closeable {
     }
 
     private void enqueue(String level, String message, Map<String, Object> metadata, String traceId) {
-        if (closed.get()) return;
+        // Validate inputs before the closed check: programming errors (null/blank) must always
+        // throw so they are caught in development, even if the logger has been closed.
         if (level == null || level.isBlank())
             throw new IllegalArgumentException("level must not be null or blank");
         if (message == null)
             throw new NullPointerException("message must not be null");
+        if (closed.get()) return;
         // Normalize to lowercase so custom("ERROR", ...) stores "error", same as error(...).
         level = level.trim().toLowerCase(java.util.Locale.ROOT);
         LogEntry entry = new LogEntry(level, message, metadata, environment, service, hostname, traceId);
@@ -295,6 +300,8 @@ public final class LogiraLogger implements Closeable {
                 if (detailBytes.length > 200) {
                     int cut = 200;
                     while (cut > 0 && (detailBytes[cut - 1] & 0xC0) == 0x80) cut--;
+                    // Discard an orphaned lead byte (11xxxxxx) left after the continuation loop.
+                    if (cut > 0 && (detailBytes[cut - 1] & 0xC0) == 0xC0) cut--;
                     detail = new String(detailBytes, 0, cut, StandardCharsets.UTF_8) + "\u2026";
                 }
             }

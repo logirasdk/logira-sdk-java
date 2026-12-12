@@ -3,7 +3,6 @@ package io.logira;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -79,7 +78,11 @@ public final class LogEntry {
     private static final int MAX_DEPTH        = 10;
     // Matches the largest plan's max_metadata_bytes (65 536 bytes, UTF-8). Truncating here
     // avoids building a multi-MB StringBuilder only to receive a permanent 4xx.
-    static final int MAX_STRING_BYTES = 65_536;
+    static final int MAX_STRING_BYTES   = 65_536;
+    // Cap the number of entries serialised from any single map object. Without this, a metadata
+    // map with tens of thousands of keys can produce a multi-MB request body that the server
+    // will reject with a permanent 4xx (and log a confusing "batch discarded" warning).
+    static final int MAX_METADATA_ENTRIES = 300;
 
     private static void appendMap(StringBuilder sb, String key, Map<String, Object> map) {
         sb.append('"').append(escapeJson(key)).append("\":");
@@ -93,12 +96,17 @@ public final class LogEntry {
         }
         sb.append('{');
         boolean first = true;
+        int count = 0;
         for (Map.Entry<?, ?> e : map.entrySet()) {
             if (e.getKey() == null) continue;   // skip null keys — they cannot be valid JSON keys
+            String keyStr = e.getKey().toString();
+            if (keyStr.isBlank()) continue;     // skip blank keys — they produce unintended JSON
+            if (count >= MAX_METADATA_ENTRIES) break;  // prevent multi-MB payloads
             if (!first) sb.append(',');
             first = false;
-            sb.append('"').append(escapeJson(e.getKey().toString())).append("\":");
+            sb.append('"').append(escapeJson(keyStr)).append("\":");
             appendValue(sb, e.getValue(), depth + 1);
+            count++;
         }
         sb.append('}');
     }
@@ -114,22 +122,26 @@ public final class LogEntry {
             sb.append(value);
         } else if (value instanceof Map) {
             appendMapObject(sb, (Map<?, ?>) value, depth);
-        } else if (value instanceof List) {
-            appendList(sb, (List<?>) value, depth);
+        } else if (value instanceof Iterable) {
+            appendIterable(sb, (Iterable<?>) value, depth);
         } else {
             sb.append('"').append(escapeJson(value.toString())).append('"');
         }
     }
 
-    private static void appendList(StringBuilder sb, List<?> list, int depth) {
+    // Accepts any Iterable — List, Set, Queue, Deque, etc. — and serializes it as a JSON array.
+    // Using enhanced for-loop avoids the O(n²) behaviour of index-based access on linked lists.
+    private static void appendIterable(StringBuilder sb, Iterable<?> iterable, int depth) {
         if (depth > MAX_DEPTH) {
             sb.append("\"[max depth exceeded]\"");
             return;
         }
         sb.append('[');
-        for (int i = 0; i < list.size(); i++) {
-            if (i > 0) sb.append(',');
-            appendValue(sb, list.get(i), depth + 1);
+        boolean first = true;
+        for (Object item : iterable) {
+            if (!first) sb.append(',');
+            first = false;
+            appendValue(sb, item, depth + 1);
         }
         sb.append(']');
     }
@@ -150,6 +162,10 @@ public final class LogEntry {
             // byte (bytes[cut]), to guarantee the kept prefix ends on a sequence boundary.
             int cut = MAX_STRING_BYTES;
             while (cut > 0 && (bytes[cut - 1] & 0xC0) == 0x80) cut--;
+            // After backing past continuation bytes, bytes[cut-1] could still be a lead byte
+            // (11xxxxxx — 0xC0..0xFF) whose continuation bytes are all past the cut point.
+            // Decoding such an orphaned lead byte produces U+FFFD. Discard it too.
+            if (cut > 0 && (bytes[cut - 1] & 0xC0) == 0xC0) cut--;
             s = new String(bytes, 0, cut, StandardCharsets.UTF_8) + "\u2026";
         }
         int len = s.length();

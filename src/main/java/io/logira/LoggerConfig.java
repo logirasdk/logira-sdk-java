@@ -111,6 +111,17 @@ public final class LoggerConfig {
             if (path != null && !path.isEmpty() && !path.equals("/"))
                 throw new IllegalArgumentException(
                     "endpoint must be a bare origin URL with no path component — got: " + endpoint);
+            if (parsedEndpoint.getQuery() != null)
+                throw new IllegalArgumentException(
+                    "endpoint must not include a query string — got: " + endpoint);
+            if (parsedEndpoint.getFragment() != null)
+                throw new IllegalArgumentException(
+                    "endpoint must not include a fragment — got: " + endpoint);
+            if (parsedEndpoint.getUserInfo() != null)
+                throw new IllegalArgumentException(
+                    "endpoint must not include userinfo (user:password@host) — the API key "
+                    + "is sent via the x-api-key header; embedding credentials in the URL "
+                    + "exposes them in server access logs");
             String scheme = parsedEndpoint.getScheme();
             if (scheme == null || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))) {
                 throw new IllegalArgumentException(
@@ -119,7 +130,8 @@ public final class LoggerConfig {
             if ("http".equalsIgnoreCase(scheme)) {
                 String host = parsedEndpoint.getHost();
                 boolean isLocal = host != null && (host.equals("localhost")
-                        || host.startsWith("127.") || host.equals("::1") || host.equals("[::1]"));
+                        || host.startsWith("127.") || host.equals("::1") || host.equals("[::1]")
+                        || host.equals("0:0:0:0:0:0:0:1"));
                 if (!isLocal) {
                     java.util.logging.Logger.getLogger(LoggerConfig.class.getName()).warning(
                             "[logira-sdk] endpoint uses HTTP, not HTTPS — the API key will be "

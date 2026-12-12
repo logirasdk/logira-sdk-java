@@ -908,4 +908,208 @@ class LoggerTest {
                         .requestTimeoutMs(120_000L)
                         .build());
     }
+
+    // --- non-List Iterable serialization ---
+
+    @Test
+    void toJsonSerializesSetAsJsonArray() {
+        // Set is an Iterable but not a List — must produce a JSON array, not a stringified "[a, b]"
+        java.util.Set<String> tags = new java.util.LinkedHashSet<>(java.util.Arrays.asList("x", "y", "z"));
+        Map<String, Object> meta = new HashMap<>();
+        meta.put("tags", tags);
+        LogEntry entry = new LogEntry("info", "set-meta", meta, null, null, null, null);
+        String json = entry.toJson();
+        // Must be an array, not the toString() rendering
+        assertTrue(json.contains("[\"x\",\"y\",\"z\"]"),
+                "Set must serialize as a JSON array, got: " + json);
+        assertFalse(json.contains("\"[x, y, z]\""),
+                "Set must NOT be serialized via toString()");
+    }
+
+    @Test
+    void toJsonSerializesQueueAsJsonArray() {
+        java.util.Queue<Integer> q = new java.util.ArrayDeque<>(java.util.Arrays.asList(1, 2, 3));
+        Map<String, Object> meta = new HashMap<>();
+        meta.put("q", q);
+        LogEntry entry = new LogEntry("info", "queue-meta", meta, null, null, null, null);
+        String json = entry.toJson();
+        assertTrue(json.contains("[1,2,3]"), "Queue must serialize as a JSON array, got: " + json);
+    }
+
+    // --- endpoint userinfo rejection ---
+
+    @Test
+    void configRejectsEndpointWithUserinfo() {
+        // Credentials embedded in the URL appear in server access logs.
+        assertThrows(IllegalArgumentException.class, () ->
+                LoggerConfig.builder("lgr_sandbox_" + "a".repeat(64))
+                        .endpoint("https://user:secret@api.logira.com")
+                        .build());
+    }
+
+    // --- endpoint query-string / fragment rejection ---
+
+    @Test
+    void configRejectsEndpointWithQueryString() {
+        // ?v=1 appended to the endpoint would become part of the batch URI query string,
+        // turning /v1/logs/batch into the query value instead of the path — the HTTP call
+        // would hit the wrong URL and produce a confusing 404.
+        assertThrows(IllegalArgumentException.class, () ->
+                LoggerConfig.builder("lgr_sandbox_" + "a".repeat(64))
+                        .endpoint("https://api.logira.com?v=1")
+                        .build());
+    }
+
+    @Test
+    void configRejectsEndpointWithFragment() {
+        assertThrows(IllegalArgumentException.class, () ->
+                LoggerConfig.builder("lgr_sandbox_" + "a".repeat(64))
+                        .endpoint("https://api.logira.com#prod")
+                        .build());
+    }
+
+    // --- blank metadata key skipping ---
+
+    @Test
+    void toJsonSkipsBlankMetadataKeys() {
+        // Blank string keys ("", "  ") must be silently dropped, like null keys.
+        Map<String, Object> meta = new HashMap<>();
+        meta.put("",   "empty-key");
+        meta.put("  ", "blank-key");
+        meta.put("ok", "kept");
+        LogEntry entry = new LogEntry("info", "blank-keys", meta, null, null, null, null);
+        String json = entry.toJson();
+        assertFalse(json.contains("\"\":"),   "empty key must be skipped");
+        assertFalse(json.contains("\"  \":"), "blank key must be skipped");
+        assertTrue(json.contains("\"ok\":\"kept\""), "non-blank key must be retained");
+    }
+
+    // --- metadata entry count cap ---
+
+    @Test
+    void toJsonTruncatesOversizedMetadataMap() {
+        // A map with more than MAX_METADATA_ENTRIES entries must not produce a multi-MB payload.
+        Map<String, Object> huge = new HashMap<>();
+        for (int i = 0; i < LogEntry.MAX_METADATA_ENTRIES + 500; i++) {
+            huge.put("key" + i, "v");
+        }
+        LogEntry entry = new LogEntry("info", "big-meta", huge, null, null, null, null);
+        String json = assertDoesNotThrow(entry::toJson);
+        // Count the number of serialised keys by counting ":\"v\"" occurrences.
+        int occurrences = 0;
+        int idx = 0;
+        while ((idx = json.indexOf(":\"v\"", idx)) != -1) { occurrences++; idx += 4; }
+        assertTrue(occurrences <= LogEntry.MAX_METADATA_ENTRIES,
+                "serialised entry count must not exceed MAX_METADATA_ENTRIES, was: " + occurrences);
+    }
+
+    // --- UTF-8 orphaned lead byte truncation ---
+
+    @Test
+    void toJsonTruncatesAtLeadByteWhenCutLandsOnIt() {
+        // Build a string that places a 3-byte UTF-8 lead byte (0xE2 for '€') exactly AT the
+        // cut boundary after the existing continuation-byte walk-back doesn't fire:
+        //   65 532 ASCII 'A' chars  (65 532 bytes)
+        //   + "€€"  (each € = 0xE2 0x82 0xAC = 3 bytes → 6 more bytes → 65 538 bytes total)
+        //
+        // With cut = 65 536, bytes[65 535] = 0xE2 (lead byte of the second '€').
+        // 0xE2 & 0xC0 = 0xC0, which is NOT 0x80, so the continuation-byte loop would NOT fire.
+        // Without the orphaned-lead-byte fix, bytes[65 535] would be included in the output
+        // and decoded as U+FFFD by the JVM — triggering this assertion.
+        String ascii = "A".repeat(65_532);
+        String twoEuros = "€€"; // each euro sign is 3 UTF-8 bytes
+        String input = ascii + twoEuros;
+        // Verify test-setup assumption: the string is long enough to trigger truncation
+        byte[] raw = input.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(raw.length > LogEntry.MAX_STRING_BYTES, "test setup: input must exceed the byte limit");
+        // Also verify the byte at the cut point is a lead byte (not a continuation)
+        assertEquals((byte) 0xE2, raw[LogEntry.MAX_STRING_BYTES - 1],
+                "test setup: byte at cut-1 must be the euro lead byte 0xE2");
+
+        LogEntry entry = new LogEntry("info", input, null, null, null, null, null);
+        String json = entry.toJson();
+
+        byte[] jsonBytes = json.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        String decoded = new String(jsonBytes, java.nio.charset.StandardCharsets.UTF_8);
+        assertFalse(decoded.contains("\uFFFD"),
+                "orphaned lead byte must not appear as U+FFFD replacement char in truncated output");
+        assertTrue(json.contains("\u2026"), "truncated output must contain the ellipsis sentinel");
+    }
+
+    // --- validation still throws after close ---
+
+    @Test
+    void nullMessageStillThrowsAfterClose() {
+        CapturingLogger logger = new CapturingLogger(testConfig());
+        logger.close();
+        // Programming errors must throw even on a closed logger so they surface during development.
+        assertThrows(NullPointerException.class, () -> logger.info(null),
+                "null message must throw NPE even after close()");
+    }
+
+    @Test
+    void nullLevelStillThrowsAfterClose() {
+        CapturingLogger logger = new CapturingLogger(testConfig());
+        logger.close();
+        assertThrows(IllegalArgumentException.class, () -> logger.custom(null, "msg"),
+                "null level must throw IAE even after close()");
+    }
+
+    @Test
+    void blankLevelStillThrowsAfterClose() {
+        CapturingLogger logger = new CapturingLogger(testConfig());
+        logger.close();
+        assertThrows(IllegalArgumentException.class, () -> logger.custom("  ", "msg"),
+                "blank level must throw IAE even after close()");
+    }
+
+    // --- concurrent close is idempotent ---
+
+    @Test
+    void concurrentCloseIsIdempotent() throws InterruptedException {
+        // close() uses compareAndSet so only one thread should perform the actual shutdown.
+        // Both threads must return without deadlock, duplicate drains, or exceptions.
+        CapturingLogger logger = new CapturingLogger(testConfig());
+        logger.info("x");
+        Thread t1 = new Thread(logger::close);
+        Thread t2 = new Thread(logger::close);
+        t1.start(); t2.start();
+        t1.join(3_000); t2.join(3_000);
+        assertFalse(t1.isAlive(), "close thread 1 must have finished");
+        assertFalse(t2.isAlive(), "close thread 2 must have finished");
+        // No duplicate sends
+        int total = logger.sent.stream().mapToInt(List::size).sum();
+        assertTrue(total <= 1, "at most one entry should have been sent, was: " + total);
+    }
+
+    // --- interrupt flag restoration after InterruptedException in sendBatch ---
+
+    /** Subclass whose sendBatch() always throws InterruptedException. */
+    static class InterruptingLogger extends LogiraLogger {
+        InterruptingLogger(LoggerConfig config) { super(config); }
+
+        @Override
+        void sendBatch(List<LogEntry> batch) throws InterruptedException {
+            throw new InterruptedException("simulated interrupt");
+        }
+    }
+
+    @Test
+    void interruptFlagRestoredWhenSendBatchThrowsInterruptedException() throws InterruptedException {
+        // flush() must restore the calling thread's interrupt flag when sendBatch() throws
+        // InterruptedException; without this, callers that rely on isInterrupted() after flush()
+        // would miss the signal.
+        InterruptingLogger logger = new InterruptingLogger(testConfig());
+        logger.info("msg");
+        java.util.concurrent.atomic.AtomicBoolean interruptSeen = new java.util.concurrent.atomic.AtomicBoolean(false);
+        Thread t = new Thread(() -> {
+            logger.flush();
+            interruptSeen.set(Thread.currentThread().isInterrupted());
+        });
+        t.start();
+        t.join(2_000);
+        assertTrue(interruptSeen.get(),
+                "calling thread's interrupt flag must be set after sendBatch throws InterruptedException");
+        logger.close();
+    }
 }
