@@ -335,7 +335,7 @@ class LoggerTest {
     void configRejectsEndpointWithV1Suffix() {
         assertThrows(IllegalArgumentException.class, () ->
                 LoggerConfig.builder("lgr_sandbox_" + "a".repeat(64))
-                        .endpoint("https://api.logira.com/v1")
+                        .endpoint("https://api.logirasdk.com/v1")
                         .build());
     }
 
@@ -343,7 +343,7 @@ class LoggerTest {
     void configRejectsEndpointWithV1SuffixAndTrailingSlash() {
         assertThrows(IllegalArgumentException.class, () ->
                 LoggerConfig.builder("lgr_sandbox_" + "a".repeat(64))
-                        .endpoint("https://api.logira.com/v1/")
+                        .endpoint("https://api.logirasdk.com/v1/")
                         .build());
     }
 
@@ -455,7 +455,7 @@ class LoggerTest {
         // A trailing slash is stripped before the path check — must not be rejected
         assertDoesNotThrow(() ->
                 LoggerConfig.builder("lgr_sandbox_" + "a".repeat(64))
-                        .endpoint("https://api.logira.com/")
+                        .endpoint("https://api.logirasdk.com/")
                         .build());
     }
 
@@ -506,7 +506,7 @@ class LoggerTest {
         // must be caught at build() instead.
         assertThrows(IllegalArgumentException.class, () ->
                 LoggerConfig.builder("lgr_sandbox_" + "a".repeat(64))
-                        .endpoint("//api.logira.com")
+                        .endpoint("//api.logirasdk.com")
                         .build());
     }
 
@@ -514,7 +514,7 @@ class LoggerTest {
     void configRejectsEndpointWithNonHttpScheme() {
         assertThrows(IllegalArgumentException.class, () ->
                 LoggerConfig.builder("lgr_sandbox_" + "a".repeat(64))
-                        .endpoint("ftp://api.logira.com")
+                        .endpoint("ftp://api.logirasdk.com")
                         .build());
     }
 
@@ -943,7 +943,7 @@ class LoggerTest {
         // Credentials embedded in the URL appear in server access logs.
         assertThrows(IllegalArgumentException.class, () ->
                 LoggerConfig.builder("lgr_sandbox_" + "a".repeat(64))
-                        .endpoint("https://user:secret@api.logira.com")
+                        .endpoint("https://user:secret@api.logirasdk.com")
                         .build());
     }
 
@@ -956,7 +956,7 @@ class LoggerTest {
         // would hit the wrong URL and produce a confusing 404.
         assertThrows(IllegalArgumentException.class, () ->
                 LoggerConfig.builder("lgr_sandbox_" + "a".repeat(64))
-                        .endpoint("https://api.logira.com?v=1")
+                        .endpoint("https://api.logirasdk.com?v=1")
                         .build());
     }
 
@@ -964,7 +964,7 @@ class LoggerTest {
     void configRejectsEndpointWithFragment() {
         assertThrows(IllegalArgumentException.class, () ->
                 LoggerConfig.builder("lgr_sandbox_" + "a".repeat(64))
-                        .endpoint("https://api.logira.com#prod")
+                        .endpoint("https://api.logirasdk.com#prod")
                         .build());
     }
 

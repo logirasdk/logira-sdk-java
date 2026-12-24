@@ -5,7 +5,7 @@ package io.logira;
  *
  * <p>The {@code endpoint} must be the base URL of the Logira API <em>without</em> a
  * {@code /v1} suffix — the SDK appends {@code /v1/logs/batch} itself.
- * Example: {@code https://api.logira.com} (not {@code https://api.logira.com/v1}).
+ * Example: {@code https://api.logirasdk.com} (not {@code https://api.logirasdk.com/v1}).
  */
 public final class LoggerConfig {
     private final String apiKey;
@@ -55,7 +55,7 @@ public final class LoggerConfig {
                 java.util.regex.Pattern.compile("^lgr_(sandbox|live)_[0-9a-f]{64}$");
 
         private final String apiKey;
-        private String endpoint         = "https://api.logira.com";
+        private String endpoint         = "https://api.logirasdk.com";
         private int    batchSize        = 20;
         private int    maxQueueSize     = 0;        // 0 = auto (10 × batchSize, min 1000)
         private long   flushIntervalMs  = 5_000L;

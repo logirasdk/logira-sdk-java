@@ -49,7 +49,7 @@ src/test/java/io/logira/
 | Field | Default | Constraints |
 |---|---|---|
 | `apiKey` | — | required; must match `lgr_(sandbox\|live)_[0-9a-f]{64}` |
-| `endpoint` | `https://api.logira.com` | bare origin; `http`/`https` scheme only; no path, no `/v1` suffix, no query string, no fragment, no userinfo (`user:pass@`) |
+| `endpoint` | `https://api.logirasdk.com` | bare origin; `http`/`https` scheme only; no path, no `/v1` suffix, no query string, no fragment, no userinfo (`user:pass@`) |
 | `batchSize` | 20 | 1–100 (API enforces 100-entry batch limit) |
 | `maxQueueSize` | auto (`max(1000, 10 × batchSize)`) | ≥ 0; 0 = auto |
 | `flushIntervalMs` | 5000 | ≥ 100 ms |

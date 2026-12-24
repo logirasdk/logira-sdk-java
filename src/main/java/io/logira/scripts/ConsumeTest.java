@@ -24,7 +24,7 @@ public class ConsumeTest {
         for (int s = 0; s < SERVICES.length; s++) {
             loggers[s] = new LogiraLogger(
                 LoggerConfig.builder(apiKey)
-                    .endpoint("http://localhost:3000")
+                    .endpoint(System.getenv().getOrDefault("LOGIRA_ENDPOINT", "https://api.logirasdk.com"))
                     .batchSize(20)
                     .flushIntervalMs(2_000L)
                     .service(SERVICES[s])
