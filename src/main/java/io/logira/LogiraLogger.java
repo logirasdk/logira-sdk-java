@@ -22,7 +22,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-public final class LogiraLogger implements Closeable {
+public class LogiraLogger implements Closeable {
 
     private static final Logger LOG = Logger.getLogger(LogiraLogger.class.getName());
 
