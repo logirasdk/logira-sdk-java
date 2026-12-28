@@ -4,7 +4,7 @@ Java client library for the Logira logging API.
 
 ## Package
 
-- Maven: `io.logirasdk:logira-sdk-java:0.1.0`
+- Maven: `com.logirasdk:logira-sdk-java:0.1.0`
 - Main class: `io.logira.Logger` (public name: `LogiraLogger`)
 - Java version: 11+
 
