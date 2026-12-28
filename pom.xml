@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>io.logira</groupId>
-  <artifactId>logira-sdk</artifactId>
+  <artifactId>logira-sdk-java</artifactId>
   <version>0.1.0</version>
   <packaging>jar</packaging>
 
@@ -33,7 +33,7 @@
   <scm>
     <connection>scm:git:git://github.com/logirasdk/logira-sdk-java.git</connection>
     <developerConnection>scm:git:ssh://github.com/logirasdk/logira-sdk-java.git</developerConnection>
-    <url>https://logirasdk.com</url>
+    <url>https://github.com/logirasdk/logira-sdk-java</url>
     <tag>v0.1.0</tag>
   </scm>
 

@@ -4,7 +4,7 @@ Java client library for the Logira logging API.
 
 ## Package
 
-- Maven: `io.logira:logira-sdk:0.1.0`
+- Maven: `io.logira:logira-sdk-java:0.1.0`
 - Main class: `io.logira.Logger` (public name: `LogiraLogger`)
 - Java version: 11+
 
@@ -14,7 +14,7 @@ Java client library for the Logira logging API.
 mvn compile       # compile sources
 mvn test          # run JUnit 5 tests + generate JaCoCo coverage report → target/site/jacoco/
 mvn exec:java     # run ConsumeTest (mainClass configured in pom.xml)
-mvn package       # build JAR → target/logira-sdk-0.1.0.jar
+mvn package       # build JAR → target/logira-sdk-java-0.1.0.jar
 ```
 
 ## Structure
